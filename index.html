@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#10243a"><title>Odisha Digital Library</title><link rel="stylesheet" href="style.css"></head>
+<body><main class="shell">
+<header><div class="brand-mark">DL</div><div><p class="eyebrow">LEARN • READ • GROW</p><h1>Digital Library</h1><p class="muted">Your books, in one place.</p></div></header>
+<section class="panel" id="registrationPanel"><p class="eyebrow">WELCOME</p><h2>Register to continue</h2><p class="muted">Enter your details to access the available books.</p>
+<form id="registrationForm">
+<label for="name">Full name</label><input id="name" name="name" autocomplete="name" maxlength="100" required placeholder="Enter your name">
+<label for="institution">School / College name</label><input id="institution" name="institution" maxlength="160" required placeholder="Enter school or college name">
+<label for="district">District</label><select id="district" name="district" required><option value="">Select district</option></select>
+<label for="locality">Town / Village</label><select id="locality" name="locality" required disabled><option value="">Select district first</option></select>
+<p class="hint" id="locationHint">The district-wise location list will appear here after the complete Odisha location dataset is installed.</p>
+<label class="consent"><input type="checkbox" id="consent" required><span>I understand that these details will be used to manage library access.</span></label>
+<button type="submit" id="submitBtn">Submit &amp; view books</button><p id="formMessage" class="message" role="status"></p>
+</form></section>
+<section id="libraryPanel" class="hidden"><div class="section-head"><div><p class="eyebrow">YOUR LIBRARY</p><h2>Available books</h2></div><button class="secondary" id="backBtn">Back</button></div><div id="books" class="books"><p class="muted">Loading books…</p></div></section>
+<footer>Digital Library · Please use books responsibly and respect copyright.</footer>
+</main><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="config.js"></script><script src="app.js"></script></body></html>
