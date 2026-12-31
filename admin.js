@@ -1,3 +1,4 @@
+
 function show(session) {
   $("loginPanel").classList.toggle("hidden", !!session);
   $("adminPanel").classList.toggle("hidden", !session);
@@ -18,8 +19,19 @@ async function loadRows() {
     const time = new Date(r.created_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" });
     [i + 1, r.name, r.school, r.district, r.place, time]
       .forEach(v => tr.insertCell().textContent = v);
+    const del = document.createElement("button");
+    del.textContent = "Delete";
+    del.onclick = () => deleteRow(r);
+    tr.insertCell().append(del);
     return tr;
   }));
+}
+
+async function deleteRow(r) {
+  if (!confirm("Delete the registration of " + r.name + "?")) return;
+  const { data, error } = await db.from("form_submissions").delete().eq("id", r.id).select();
+  if (error || !data.length) return alert("Not deleted: " + (error ? error.message : "no permission or already deleted"));
+  loadRows();
 }
 
 async function loadBooks() {
