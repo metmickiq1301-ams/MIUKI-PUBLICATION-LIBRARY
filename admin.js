@@ -1,46 +1,66 @@
-async function show(session) {
-  $("login").hidden = !!session;
-  $("dash").hidden = !session;
-  if (session) await loadRows();
+function show(session) {
+  $("loginPanel").classList.toggle("hidden", !!session);
+  $("adminPanel").classList.toggle("hidden", !session);
+  if (session) { loadRows(); loadBooks(); }
 }
 
 async function loadRows() {
   const all = [];
   for (let from = 0; ; from += 1000) {
-    const { data, error } = await db.from("form_submissions").select("*").order("id").range(from, from + 999);
-    if (error) return void ($("msg").textContent = error.message);
+    const { data, error } = await db.from("form_submissions").select("*")
+      .order("id", { ascending: false }).range(from, from + 999);
+    if (error) return alert(error.message);
     all.push(...data);
     if (data.length < 1000) break;
   }
-  $("count").textContent = all.length;
-  $("rows").replaceChildren(...all.map((r, i) => {
+  $("registrations").replaceChildren(...all.map((r, i) => {
     const tr = document.createElement("tr");
     const time = new Date(r.created_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" });
-    [i + 1, time, r.name, r.school, r.district, r.place].forEach(v => tr.insertCell().textContent = v);
+    [i + 1, r.name, r.school, r.district, r.place, time]
+      .forEach(v => tr.insertCell().textContent = v);
     return tr;
   }));
 }
 
-$("login").onsubmit = async (e) => {
+async function loadBooks() {
+  const { data, error } = await db.from("library_books").select("*")
+    .order("id", { ascending: false });
+  if (error) return void ($("adminBooks").textContent = error.message);
+  $("adminBooks").replaceChildren(...data.map(b => {
+    const a = document.createElement("a");
+    a.href = db.storage.from("books").getPublicUrl(b.path).data.publicUrl;
+    a.target = "_blank";
+    a.textContent = b.title;
+    const p = document.createElement("p");
+    p.append(a);
+    return p;
+  }));
+}
+
+$("loginForm").onsubmit = async (e) => {
   e.preventDefault();
-  const { data, error } = await db.auth.signInWithPassword({ email: $("email").value, password: $("password").value });
-  $("msg").textContent = error ? error.message : "";
+  $("loginMessage").textContent = "Signing in…";
+  const { data, error } = await db.auth.signInWithPassword({
+    email: $("email").value.trim(), password: $("password").value
+  });
+  $("loginMessage").textContent = error ? error.message : "";
   if (!error) show(data.session);
 };
 
-$("logout").onclick = async () => { await db.auth.signOut(); show(null); };
+$("logoutBtn").onclick = async () => { await db.auth.signOut(); show(null); };
 
-$("upload").onsubmit = async (e) => {
+$("uploadForm").onsubmit = async (e) => {
   e.preventDefault();
-  const file = $("pdf").files[0];
+  const button = e.target.querySelector("button");
+  const file = $("bookFile").files[0];
   const path = crypto.randomUUID() + ".pdf";
-  $("add").disabled = true;
-  $("msg").textContent = "Uploading…";
+  button.disabled = true;
+  $("uploadMessage").textContent = "Uploading…";
   let { error } = await db.storage.from("books").upload(path, file, { contentType: "application/pdf" });
-  if (!error) ({ error } = await db.from("library_books").insert({ title: $("title").value.trim(), path }));
-  $("add").disabled = false;
-  $("msg").textContent = error ? "Upload failed: " + error.message : "Book added.";
-  if (!error) $("upload").reset();
+  if (!error) ({ error } = await db.from("library_books").insert({ title: $("bookTitle").value.trim(), path }));
+  button.disabled = false;
+  $("uploadMessage").textContent = error ? "Upload failed: " + error.message : "Book added.";
+  if (!error) { $("uploadForm").reset(); loadBooks(); }
 };
 
 db.auth.getSession().then(({ data }) => show(data.session));
