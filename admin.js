@@ -1,258 +1,46 @@
-const cfg = window.APP_CONFIG || {};
-
-const ready =
-  typeof cfg.SUPABASE_URL === "string" &&
-  cfg.SUPABASE_URL.startsWith("https://") &&
-  typeof cfg.SUPABASE_ANON_KEY === "string" &&
-  cfg.SUPABASE_ANON_KEY.length > 10;
-
-const db = ready
-  ? supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY)
-  : null;
-
-const $ = id => document.getElementById(id);
-
-async function start() {
-  if (!db) {
-    $("loginMessage").textContent =
-      "Supabase configuration is missing. Check config.js.";
-    return;
-  }
-
-  $("loginForm").addEventListener("submit", login);
-  $("logoutBtn").addEventListener("click", logout);
-  $("uploadForm").addEventListener("submit", upload);
-
-  const { data, error } = await db.auth.getSession();
-
-  if (error) {
-    $("loginMessage").textContent = error.message;
-    return;
-  }
-
-  if (data.session) {
-    await showAdmin();
-  }
+async function show(session) {
+  $("login").hidden = !!session;
+  $("dash").hidden = !session;
+  if (session) await loadRows();
 }
 
-async function login(e) {
-  e.preventDefault();
-
-  $("loginMessage").textContent = "Signing in...";
-
-  const email = $("email").value.trim();
-  const password = $("password").value;
-
-  const { error } = await db.auth.signInWithPassword({
-    email,
-    password
-  });
-
-  if (error) {
-    $("loginMessage").textContent =
-      "Login failed: " + error.message;
-    return;
+async function loadRows() {
+  const all = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await db.from("form_submissions").select("*").order("id").range(from, from + 999);
+    if (error) return void ($("msg").textContent = error.message);
+    all.push(...data);
+    if (data.length < 1000) break;
   }
-
-  $("password").value = "";
-  $("loginMessage").textContent = "";
-
-  await showAdmin();
-}
-
-async function logout() {
-  await db.auth.signOut();
-
-  $("adminPanel").classList.add("hidden");
-  $("loginPanel").classList.remove("hidden");
-  $("loginMessage").textContent = "Signed out.";
-}
-
-async function showAdmin() {
-  $("loginPanel").classList.add("hidden");
-  $("adminPanel").classList.remove("hidden");
-
-  await Promise.all([
-    loadRegistrations(),
-    loadAdminBooks()
-  ]);
-}
-
-async function loadRegistrations() {
-  const body = $("registrations");
-  body.innerHTML = "";
-
-  const { data, error } = await db
-    .from("registrations")
-    .select("*")
-    .order("created_at", { ascending: true });
-
-  if (error) {
+  $("count").textContent = all.length;
+  $("rows").replaceChildren(...all.map((r, i) => {
     const tr = document.createElement("tr");
-    const td = document.createElement("td");
-    td.colSpan = 6;
-    td.textContent = "Registration error: " + error.message;
-    tr.appendChild(td);
-    body.appendChild(tr);
-    return;
-  }
-
-  (data || []).forEach((r, i) => {
-    const tr = document.createElement("tr");
-
-    const values = [
-      i + 1,
-      r.full_name,
-      r.institution,
-      r.district,
-      r.locality,
-      r.created_at
-        ? new Date(r.created_at).toLocaleString()
-        : ""
-    ];
-
-    values.forEach(value => {
-      const td = document.createElement("td");
-      td.textContent = String(value ?? "");
-      tr.appendChild(td);
-    });
-
-    body.appendChild(tr);
-  });
+    const time = new Date(r.created_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" });
+    [i + 1, time, r.name, r.school, r.district, r.place].forEach(v => tr.insertCell().textContent = v);
+    return tr;
+  }));
 }
 
-async function upload(e) {
+$("login").onsubmit = async (e) => {
   e.preventDefault();
+  const { data, error } = await db.auth.signInWithPassword({ email: $("email").value, password: $("password").value });
+  $("msg").textContent = error ? error.message : "";
+  if (!error) show(data.session);
+};
 
-  const file = $("bookFile").files[0];
-  const title = $("bookTitle").value.trim();
-  const description = $("bookDescription").value.trim();
+$("logout").onclick = async () => { await db.auth.signOut(); show(null); };
 
-  if (!file || !file.name.toLowerCase().endsWith(".pdf")) {
-    $("uploadMessage").textContent = "Please select a PDF file.";
-    return;
-  }
+$("upload").onsubmit = async (e) => {
+  e.preventDefault();
+  const file = $("pdf").files[0];
+  const path = crypto.randomUUID() + ".pdf";
+  $("add").disabled = true;
+  $("msg").textContent = "Uploading…";
+  let { error } = await db.storage.from("books").upload(path, file, { contentType: "application/pdf" });
+  if (!error) ({ error } = await db.from("library_books").insert({ title: $("title").value.trim(), path }));
+  $("add").disabled = false;
+  $("msg").textContent = error ? "Upload failed: " + error.message : "Book added.";
+  if (!error) $("upload").reset();
+};
 
-  if (file.size > 20 * 1024 * 1024) {
-    $("uploadMessage").textContent =
-      "Please select a PDF smaller than 20 MB.";
-    return;
-  }
-
-  if (!title) {
-    $("uploadMessage").textContent = "Enter the book title.";
-    return;
-  }
-
-  const uniqueId = crypto.randomUUID
-    ? crypto.randomUUID()
-    : Math.random().toString(36).slice(2);
-
-  const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
-  const path = Date.now() + "-" + uniqueId + "-" + safeName;
-
-  $("uploadMessage").textContent = "Uploading PDF...";
-
-  try {
-    const { error: uploadError } = await db.storage
-      .from("books")
-      .upload(path, file, {
-        contentType: "application/pdf",
-        upsert: false
-      });
-
-    if (uploadError) {
-      $("uploadMessage").textContent =
-        "STORAGE ERROR: " + uploadError.message;
-      return;
-    }
-
-    const { error: dbError } = await db
-      .from("books")
-      .insert({
-        title: title,
-        description: description,
-        file_path: path,
-        published: true
-      });
-
-    if (dbError) {
-      await db.storage.from("books").remove([path]);
-
-      $("uploadMessage").textContent =
-        "DATABASE ERROR: " + dbError.message +
-        " | CODE: " + dbError.code;
-
-      return;
-    }
-
-    $("uploadForm").reset();
-
-    $("uploadMessage").textContent =
-      "SUCCESS! Book published successfully.";
-
-    await loadAdminBooks();
-
-  } catch (err) {
-    $("uploadMessage").textContent =
-      "ERROR: " + err.message;
-  }
-}
-
-async function loadAdminBooks() {
-  const root = $("adminBooks");
-  root.innerHTML = "";
-
-  const { data, error } = await db
-    .from("books")
-    .select("id,title,file_path")
-    .order("created_at", { ascending: false });
-
-  if (error) {
-    root.textContent = "Book database error: " + error.message;
-    return;
-  }
-
-  (data || []).forEach(book => {
-    const card = document.createElement("div");
-    card.className = "book";
-
-    const heading = document.createElement("h3");
-    heading.textContent = book.title;
-
-    const button = document.createElement("button");
-    button.className = "secondary";
-    button.textContent = "Delete book";
-
-    button.onclick = async () => {
-      if (!confirm("Delete " + book.title + "?")) return;
-
-      const { error: deleteError } = await db
-        .from("books")
-        .delete()
-        .eq("id", book.id);
-
-      if (deleteError) {
-        alert("Delete failed: " + deleteError.message);
-        return;
-      }
-
-      const { error: storageError } = await db.storage
-        .from("books")
-        .remove([book.file_path]);
-
-      if (storageError) {
-        alert("Book record deleted, but file cleanup failed: " +
-          storageError.message);
-      }
-
-      await loadAdminBooks();
-    };
-
-    card.appendChild(heading);
-    card.appendChild(button);
-    root.appendChild(card);
-  });
-}
-
-start();
+db.auth.getSession().then(({ data }) => show(data.session));
