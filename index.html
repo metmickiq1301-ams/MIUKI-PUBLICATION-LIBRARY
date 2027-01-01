@@ -7,10 +7,12 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Libre+Caslon+Text:wght@700&family=Mulish:wght@400;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
+<style>[hidden]{display:none!important}</style>
 </head>
 <body>
+<div class="shell">
 <header><h1>MIUKI PUBLICATION LIBRARY</h1><p>Register to read and download books</p></header>
-<main>
+<main class="panel" id="registerPage">
 <form id="form">
 <label>Name<input id="name" required maxlength="80" autocomplete="name"></label>
 <label>College / school<input id="school" required maxlength="120"></label>
@@ -20,12 +22,92 @@
 <small>Your details are saved and seen by the site owner.</small>
 <button id="submit">Submit and see books</button>
 </form>
-<section id="library" hidden><h2>Books</h2><ul id="books"></ul></section>
 <p id="msg" role="status"></p>
 </main>
+<main id="libraryPage" hidden>
+<h2>Books</h2>
+<div id="books" class="books"></div>
+<p id="bookMsg" role="status">Loading books…</p>
+</main>
+</div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="locations.js"></script>
 <script src="config.js"></script>
-<script src="app.js"></script>
+<script>
+let data = [];
+const option = (text, value = text) => new Option(text, value);
+
+function init() {
+  data = [...LOCATIONS].sort((a, b) => a.district.localeCompare(b.district));
+  $("district").append(option("Select district", ""), ...data.map(d => option(d.district)));
+  if (registered) openBooks();
+}
+
+$("district").onchange = () => {
+  const d = data.find(x => x.district === $("district").value);
+  const list = d ? [...d.locations].sort() : [];
+  $("place").replaceChildren(option("Select city / town / village", ""), ...list.map(p => option(p)));
+  if (d) $("place").append(option("Other (not listed)", "other"));
+  $("place").disabled = !d;
+  $("place").onchange();
+};
+
+$("place").onchange = () => {
+  const other = $("place").value === "other";
+  $("otherWrap").hidden = !other;
+  $("other").required = other;
+};
+
+$("form").onsubmit = async (e) => {
+  e.preventDefault();
+  const place = $("place").value === "other" ? $("other").value.trim() : $("place").value;
+  const row = { name: $("name").value.trim(), school: $("school").value.trim(), district: $("district").value, place };
+  if (!row.name || !row.school || !row.place) return void ($("msg").textContent = "Fill in every field.");
+  $("submit").disabled = true;
+  const { error } = await db.from("form_submissions").insert(row);
+  $("submit").disabled = false;
+  if (error) return void ($("msg").textContent = "Not saved: " + error.message);
+  try { localStorage.setItem("registered", "1"); } catch {}
+  openBooks();
+};
+
+async function loadBooks() {
+  const { data, error } = await db.from("library_books").select("*")
+    .order("created_at", { ascending: false });
+  if (error) return void ($("bookMsg").textContent = "Could not load books: " + error.message);
+  $("bookMsg").textContent = data.length ? "" : "No books added yet.";
+  const store = db.storage.from("books");
+  const link = (text, url) => Object.assign(document.createElement("a"),
+    { textContent: text, href: url, target: "_blank", rel: "noopener" });
+  $("books").replaceChildren(...data.map(b => {
+    const card = document.createElement("div");
+    card.className = "book";
+    const title = document.createElement("h3");
+    title.textContent = b.title;
+    const actions = document.createElement("div");
+    actions.className = "book-actions";
+    actions.append(
+      link("Open", store.getPublicUrl(b.path).data.publicUrl),
+      link("Download", store.getPublicUrl(b.path, { download: b.title + ".pdf" }).data.publicUrl));
+    card.append(title, actions);
+    return card;
+  }));
+}
+
+
+let registered = false;
+try { registered = !!localStorage.getItem("registered"); } catch {}
+
+function openBooks() {
+  registered = true;
+  $("registerPage").hidden = true;
+  $("libraryPage").hidden = false;
+  history.replaceState(null, "", "#books");
+  scrollTo(0, 0);
+  loadBooks();
+}
+
+init();
+</script>
 </body>
 </html>
