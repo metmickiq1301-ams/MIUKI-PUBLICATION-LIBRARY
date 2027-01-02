@@ -19,7 +19,7 @@
 <label>District<select id="district" required></select></label>
 <label>City / town / village<select id="place" required disabled><option value="">Select district first</option></select></label>
 <label id="otherWrap" hidden>Type your city or village<input id="other" maxlength="80"></label>
-<small>Your details are saved and seen by the site owner.</small>
+<small>🔒 Your details are private. Only the library owner can see them.</small>
 <button id="submit">Submit and see books</button>
 </form>
 <p id="msg" role="status"></p>
@@ -91,7 +91,6 @@ async function loadBooks() {
     return card;
   }));
 }
-
 
 function openBooks() {
   $("registerPage").hidden = true;
