@@ -1,4 +1,3 @@
-
 function show(session) {
   $("loginPanel").classList.toggle("hidden", !!session);
   $("adminPanel").classList.toggle("hidden", !session);
@@ -44,9 +43,22 @@ async function loadBooks() {
     a.target = "_blank";
     a.textContent = b.title;
     const p = document.createElement("p");
-    p.append(a);
+    const del = document.createElement("button");
+    del.textContent = "Remove";
+    del.style.marginLeft = "12px";
+    del.onclick = () => deleteBook(b);
+    p.append(a, del);
     return p;
   }));
+}
+
+async function deleteBook(b) {
+  if (!confirm("Remove the book " + b.title + "?")) return;
+  const file = await db.storage.from("books").remove([b.path]);
+  if (file.error) return alert("Not removed: " + file.error.message);
+  const { data, error } = await db.from("library_books").delete().eq("id", b.id).select();
+  if (error || !data.length) return alert("Not removed: " + (error ? error.message : "no permission or already removed"));
+  loadBooks();
 }
 
 $("loginForm").onsubmit = async (e) => {
